@@ -1,0 +1,116 @@
+# Standalone CMakeLists.txt for building libFuzzer
+# This builds libFuzzer as a static library without requiring the full compiler-rt build system
+
+cmake_minimum_required(VERSION 3.16)
+project(libFuzzer)
+
+# Set C++ standard
+set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Base source files (platform-independent)
+set(LIBFUZZER_SOURCES
+  FuzzerCrossOver.cpp
+  FuzzerDataFlowTrace.cpp
+  FuzzerDriver.cpp
+  FuzzerExtFunctionsDlsym.cpp
+  FuzzerExtFunctionsWeak.cpp
+  FuzzerExtraCounters.cpp
+  FuzzerFork.cpp
+  FuzzerInterceptors.cpp
+  FuzzerIO.cpp
+  FuzzerLoop.cpp
+  FuzzerMerge.cpp
+  FuzzerMutate.cpp
+  FuzzerSHA1.cpp
+  FuzzerTracePC.cpp
+  FuzzerUtil.cpp
+  FuzzerMain.cpp
+)
+
+# Platform-specific source files
+if(WIN32)
+  list(APPEND LIBFUZZER_SOURCES
+    FuzzerExtFunctionsWindows.cpp
+    FuzzerExtraCountersWindows.cpp
+    FuzzerIOWindows.cpp
+    FuzzerUtilWindows.cpp
+  )
+elseif(APPLE)
+  list(APPEND LIBFUZZER_SOURCES
+    FuzzerExtraCountersDarwin.cpp
+    FuzzerUtilDarwin.cpp
+    FuzzerIOPosix.cpp
+    FuzzerUtilPosix.cpp
+  )
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Fuchsia")
+  list(APPEND LIBFUZZER_SOURCES
+    FuzzerUtilFuchsia.cpp
+    FuzzerIOPosix.cpp
+    FuzzerUtilPosix.cpp
+  )
+else()
+  # Linux and other POSIX systems
+  list(APPEND LIBFUZZER_SOURCES
+    FuzzerUtilLinux.cpp
+    FuzzerIOPosix.cpp
+    FuzzerUtilPosix.cpp
+  )
+endif()
+
+# Include directory
+set(LIBFUZZER_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+
+# Compiler flags
+set(LIBFUZZER_CFLAGS
+  -g
+  -O2
+  -fno-omit-frame-pointer
+  -std=c++11
+)
+
+# Check for thread_local support
+include(CheckCXXSourceCompiles)
+check_cxx_source_compiles("
+  static thread_local int blah;
+  int main() { return 0; }
+" HAS_THREAD_LOCAL)
+
+if(NOT HAS_THREAD_LOCAL)
+  list(APPEND LIBFUZZER_CFLAGS -Dthread_local=__thread)
+endif()
+
+# Windows-specific flags
+if(MSVC)
+  list(APPEND LIBFUZZER_CFLAGS -D_HAS_EXCEPTIONS=0)
+endif()
+
+# Create static library
+add_library(libFuzzer STATIC ${LIBFUZZER_SOURCES})
+
+# Set compiler flags
+target_compile_options(libFuzzer PRIVATE ${LIBFUZZER_CFLAGS})
+
+# Set include directories
+target_include_directories(libFuzzer PUBLIC ${LIBFUZZER_INCLUDE_DIR})
+
+# Set output name
+set_target_properties(libFuzzer PROPERTIES
+  OUTPUT_NAME "Fuzzer"
+  POSITION_INDEPENDENT_CODE ON
+)
+
+# Install target (optional)
+install(TARGETS libFuzzer
+  ARCHIVE DESTINATION lib
+  LIBRARY DESTINATION lib
+  RUNTIME DESTINATION bin
+)
+
+install(FILES
+  FuzzerInterface.h
+  FuzzerDefs.h
+  FuzzerInternal.h
+  DESTINATION include
+)
+

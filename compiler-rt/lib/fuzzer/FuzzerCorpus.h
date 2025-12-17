@@ -24,6 +24,11 @@
 #include <random>
 #include <unordered_set>
 
+// Hook for corpus tracking (defined in solfuzz)
+extern "C" {
+  void lf_corpus_on_add(size_t input_size, size_t num_features);
+}
+
 namespace fuzzer {
 
 struct InputInfo {
@@ -245,6 +250,10 @@ public:
     DistributionNeedsUpdate = true;
     PrintCorpus();
     // ValidateFeatureSet();
+    
+    // Hook: corpus addition tracked
+    lf_corpus_on_add(U.size(), NumFeatures);
+    
     return &II;
   }
 

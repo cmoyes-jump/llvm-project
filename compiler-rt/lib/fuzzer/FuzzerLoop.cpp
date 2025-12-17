@@ -21,6 +21,13 @@
 #include <mutex>
 #include <set>
 
+// Hooks for mutation and corpus tracking (defined in solfuzz)
+extern "C" {
+  void lf_mutation_on_execute();
+  void lf_mutation_on_success();
+  void lf_corpus_on_add(size_t input_size, size_t num_features);
+}
+
 #if defined(__has_include)
 #if __has_include(<sanitizer / lsan_interface.h>)
 #include <sanitizer/lsan_interface.h>
@@ -667,6 +674,10 @@ void Fuzzer::PrintStatusForNewUnit(const Unit &U, const char *Text) {
 
 void Fuzzer::ReportNewCoverage(InputInfo *II, const Unit &U) {
   II->NumSuccessfulMutations++;
+  
+  // Hook: mutation successful (produced new coverage)
+  lf_mutation_on_success();
+  
   MD.RecordSuccessfulMutationSequence();
   PrintStatusForNewUnit(U, II->Reduced ? "REDUCE" : "NEW   ");
   WriteToOutputCorpus(U);
@@ -760,6 +771,9 @@ void Fuzzer::MutateAndTestOne() {
     Size = NewSize;
     II.NumExecutedMutations++;
     Corpus.IncrementNumExecutedMutations();
+    
+    // Hook: mutation executed
+    lf_mutation_on_execute();
 
     bool FoundUniqFeatures = false;
     bool NewCov = RunOne(CurrentUnitData, Size, /*MayDeleteFile=*/true, &II,
